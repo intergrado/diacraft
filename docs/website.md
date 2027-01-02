@@ -134,6 +134,8 @@ The release workflow's `deploy` job deploys the two sites together with the down
 
 **To move wrangler,** change the version in `packaging/cloudflare/package.json` and run `npm install --package-lock-only --ignore-scripts` there. Set `WRANGLER_VERSION` in the `deploy` job of `release.yml`. Write the version and its `npm view wrangler@<version> dist.integrity` in the wrangler row of [Releasing](releasing.md). `integration-tests/xtask/it/site/pages_deploy.rs` holds the four to one version.
 
+The `overrides` entry in `package.json` sets miniflare's `ws` to 8.23.4, because miniflare asks for 8.23.1, which has known security findings. When a later wrangler brings `ws` 8.23.4 or newer, remove the entry and make the lock again. `npm audit --package-lock-only` must find nothing.
+
 **Set-up in Cloudflare,** done once by the owner:
 
 1. Create two Direct Upload projects, **`diacraft-site`** and **`diacraft-app`**, with the production branch `main`. A test holds the two names.

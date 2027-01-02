@@ -5,5 +5,10 @@
   "description": "The one tool the release workflow deploys the two websites with (docs/website.md, Deploy to Cloudflare Pages). Move the version here, in WRANGLER_VERSION of .github/workflows/release.yml, and in the lock with `npm install --package-lock-only --ignore-scripts`.",
   "dependencies": {
     "wrangler": "4.172.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.4"
+    }
   }
 }
